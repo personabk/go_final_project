@@ -20,9 +20,9 @@ func tasksHandler(w http.ResponseWriter, r *http.Request) {
 	tasks, err := db.Tasks(50)
 	if err != nil {
 		log.Printf("Ошибка получения задач: %v", err)
-		writeJson(w, map[string]string{"error": "Ошибка получения задач"})
+		writeJson(w, http.StatusInternalServerError, map[string]string{"error": "Ошибка получения задач"})
 		return
 	}
 
-	writeJson(w, TasksResp{Tasks: tasks})
+	writeJson(w, http.StatusOK, TasksResp{Tasks: tasks})
 }

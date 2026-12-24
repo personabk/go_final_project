@@ -1,6 +1,8 @@
 package api
 
 import (
+	"errors"
+	"log"
 	"net/http"
 	"time"
 
@@ -8,7 +10,6 @@ import (
 	"go_final_project/pkg/db"
 )
 
-// doneHandler — POST /api/task/done?id=<число>: отмечает задачу выполненной.
 // Периодическая задача переносится на следующую дату, одноразовая — удаляется.
 func doneHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -18,23 +19,29 @@ func doneHandler(w http.ResponseWriter, r *http.Request) {
 
 	id := r.URL.Query().Get("id")
 	if id == "" {
-		writeJson(w, map[string]string{"error": "Не указан идентификатор"})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": "Не указан идентификатор"})
 		return
 	}
 
 	task, err := db.GetTask(id)
 	if err != nil {
-		writeJson(w, map[string]string{"error": "Задача не найдена"})
+		if errors.Is(err, db.ErrNotFound) {
+			writeJson(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			return
+		}
+		log.Printf("doneHandler: ошибка БД: %v", err)
+		writeJson(w, http.StatusInternalServerError, map[string]string{"error": "Внутренняя ошибка"})
 		return
 	}
 
 	// одноразовая задача — просто удаляем
 	if task.Repeat == "" {
 		if err := db.DeleteTask(id); err != nil {
-			writeJson(w, map[string]string{"error": err.Error()})
+			log.Printf("doneHandler: ошибка удаления задачи: %v", err)
+			writeJson(w, http.StatusInternalServerError, map[string]string{"error": "Ошибка удаления задачи"})
 			return
 		}
-		writeJson(w, struct{}{})
+		writeJson(w, http.StatusOK, struct{}{})
 		return
 	}
 
@@ -45,18 +52,23 @@ func doneHandler(w http.ResponseWriter, r *http.Request) {
 
 	if start, err := time.Parse("20060102", task.Date); err == nil && start.After(now) {
 		if next, err = dateutils.NextDate(start, task.Date, task.Repeat); err != nil {
-			writeJson(w, map[string]string{"error": err.Error()})
+			writeJson(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
 	} else if next, err = dateutils.NextDate(now, task.Date, task.Repeat); err != nil {
-		writeJson(w, map[string]string{"error": err.Error()})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 
 	if err := db.UpdateDate(next, id); err != nil {
-		writeJson(w, map[string]string{"error": err.Error()})
+		if errors.Is(err, db.ErrNotFound) {
+			writeJson(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			return
+		}
+		log.Printf("doneHandler: ошибка обновления даты: %v", err)
+		writeJson(w, http.StatusInternalServerError, map[string]string{"error": "Ошибка обновления задачи"})
 		return
 	}
 
-	writeJson(w, struct{}{})
+	writeJson(w, http.StatusOK, struct{}{})
 }

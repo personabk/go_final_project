@@ -14,8 +14,9 @@ import (
 const layout = "20060102"
 
 // writeJson устанавливает заголовок и сериализует данные в JSON
-func writeJson(w http.ResponseWriter, data any) {
+func writeJson(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json; charset=UTF-8")
+	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(data)
 }
 
@@ -24,17 +25,17 @@ func AddTaskHandler(w http.ResponseWriter, r *http.Request) {
 	var task db.Task
 
 	if err := json.NewDecoder(r.Body).Decode(&task); err != nil {
-		writeJson(w, map[string]string{"error": "Ошибка формата JSON"})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": "Ошибка формата JSON"})
 		return
 	}
 
 	if task.Title == "" {
-		writeJson(w, map[string]string{"error": "Не указан заголовок задачи"})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": "Не указан заголовок задачи"})
 		return
 	}
 
 	if err := checkDate(&task); err != nil {
-		writeJson(w, map[string]string{"error": err.Error()})
+		writeJson(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 
@@ -42,11 +43,11 @@ func AddTaskHandler(w http.ResponseWriter, r *http.Request) {
 	id, err := db.AddTask(&task)
 	if err != nil {
 		log.Printf("Ошибка БД: %v", err)
-		writeJson(w, map[string]string{"error": "Ошибка сохранения задачи"})
+		writeJson(w, http.StatusInternalServerError, map[string]string{"error": "Ошибка сохранения задачи"})
 		return
 	}
 
-	writeJson(w, map[string]int64{"id": id})
+	writeJson(w, http.StatusOK, map[string]int64{"id": id})
 }
 
 func checkDate(task *db.Task) error {

@@ -1,6 +1,9 @@
 package db
 
-import "fmt"
+import (
+	"database/sql"
+	"errors"
+)
 
 type Task struct {
 	ID      string `json:"id"`
@@ -9,6 +12,8 @@ type Task struct {
 	Comment string `json:"comment"`
 	Repeat  string `json:"repeat"`
 }
+
+var ErrNotFound = errors.New("задача не найдена")
 
 func AddTask(task *Task) (int64, error) {
 	// Экранируем "repeat", потому что это зарезервированное слово в SQLite
@@ -33,9 +38,11 @@ func GetTask(id string) (*Task, error) {
 	err := db.QueryRow(`SELECT id, date, title, comment, "repeat" FROM scheduler WHERE id = ?`, id).
 		Scan(&task.ID, &task.Date, &task.Title, &task.Comment, &task.Repeat)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
 		return nil, err
 	}
-
 	return &task, nil
 }
 
@@ -53,7 +60,7 @@ func UpdateTask(task *Task) error {
 		return err
 	}
 	if count == 0 {
-		return fmt.Errorf("incorrect id for updating task")
+		return ErrNotFound
 	}
 
 	return nil
@@ -71,7 +78,7 @@ func DeleteTask(id string) error {
 		return err
 	}
 	if count == 0 {
-		return fmt.Errorf("incorrect id for deleting task")
+		return ErrNotFound
 	}
 
 	return nil
@@ -89,7 +96,7 @@ func UpdateDate(next string, id string) error {
 		return err
 	}
 	if count == 0 {
-		return fmt.Errorf("incorrect id for updating task")
+		return ErrNotFound
 	}
 
 	return nil
